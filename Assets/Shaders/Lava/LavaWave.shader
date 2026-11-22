@@ -61,31 +61,31 @@ Shader "Lava/Lava Wave"
             half4 _ColorMid;
             half4 _ColorHot;
             half4 _ColorCore;
-            half _EmissionIntensity;
+            float _EmissionIntensity;
             half4 _CrustColor;
-            half _CrustSmoothness;
-            half _MoltenSmoothness;
-            half _CrustAmount;
-            half _CrackWidth;
-            half _BumpHeight;
+            float _CrustSmoothness;
+            float _MoltenSmoothness;
+            float _CrustAmount;
+            float _CrackWidth;
+            float _BumpHeight;
             float _PatternScale;
             float _CellScale;
-            half _WarpStrength;
-            half _BubbleAmount;
-            half _FlowSpeed;
-            half _SurfaceFlow;
-            half _FlowStretch;
-            half _FrontHeat;
-            half _LipHeat;
+            float _WarpStrength;
+            float _BubbleAmount;
+            float _FlowSpeed;
+            float _SurfaceFlow;
+            float _FlowStretch;
+            float _FrontHeat;
+            float _LipHeat;
             float _FloorHeight;
-            half _BaseGlowHeight;
-            half _BaseHeat;
-            half _RimPower;
-            half _RimIntensity;
-            half _DisplaceAmount;
-            half _DisplaceScale;
-            half _LobeAmount;
-            half _PulseSpeed;
+            float _BaseGlowHeight;
+            float _BaseHeat;
+            float _RimPower;
+            float _RimIntensity;
+            float _DisplaceAmount;
+            float _DisplaceScale;
+            float _LobeAmount;
+            float _PulseSpeed;
         CBUFFER_END
 
         struct Attributes
@@ -103,7 +103,11 @@ Shader "Lava/Lava Wave"
             float time = _Time.y;
             // Ripples carried along with the rolling surface
             float2 q = float2(uv.x, uv.y - time * _SurfaceFlow) * _DisplaceScale;
+        #if defined(LAVA_LITE)
+            float d = (LavaFbm(q, 2) - 0.5) * 2.0;
+        #else
             float d = (LavaFbm(q, 3) - 0.5) * 2.0;
+        #endif
             // Big slow lobes that push the front in and out, plus a gentle breathing pulse
             float lobe = (LavaNoise(float2(uv.x * 0.07 + 3.1, time * 0.12)) - 0.5) * 2.0;
             lobe += sin(time * _PulseSpeed + uv.x * 0.18) * 0.25;
@@ -148,6 +152,7 @@ Shader "Lava/Lava Wave"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #pragma multi_compile_instancing
+            #pragma shader_feature LAVA_LITE_PREVIEW
 
             #include "LavaLighting.hlsl"
 
@@ -233,6 +238,7 @@ Shader "Lava/Lava Wave"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma shader_feature LAVA_LITE_PREVIEW
 
             struct Varyings
             {
@@ -270,6 +276,7 @@ Shader "Lava/Lava Wave"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma shader_feature LAVA_LITE_PREVIEW
 
             struct Varyings
             {

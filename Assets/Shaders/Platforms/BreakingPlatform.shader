@@ -40,15 +40,15 @@ Shader "Platforms/Breaking Platform"
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
             half4 _BaseColor;
-            half _Smoothness;
-            half _CrackProgress;
+            float _Smoothness;
+            float _CrackProgress;
             float4 _ImpactPoint;
             float _CrackSpread;
             float _CrackScale;
-            half _CrackWidth;
+            float _CrackWidth;
             half4 _CrackDarkColor;
             half4 _CrackGlow;
-            half _GlowPulse;
+            float _GlowPulse;
             half4 _InteriorColor;
         CBUFFER_END
 
@@ -82,6 +82,7 @@ Shader "Platforms/Breaking Platform"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #pragma multi_compile_instancing
+            #pragma shader_feature LAVA_LITE_PREVIEW
 
             #include "../Lava/LavaLighting.hlsl"
 
@@ -193,13 +194,19 @@ Shader "Platforms/Breaking Platform"
                     // Big cracks, then finer branching cracks later on
                     float width = _CrackWidth * (0.5 + 0.6 * progress);
                     float e1 = CrackEdge(p * _CrackScale);
-                    float e2 = CrackEdge(p * _CrackScale * 1.9 + 11.3);
                     float aa1 = fwidth(e1);
+                #if defined(LAVA_LITE)
+                    float core = (1.0 - smoothstep(width * 1.15 - aa1, width * 1.15 + aa1, e1)) * reveal1;
+                    float rim = (1.0 - smoothstep(0.0, width * 3.0, e1)) * reveal1;
+                #else
+                    float e2 = CrackEdge(p * _CrackScale * 1.9 + 11.3);
                     float aa2 = fwidth(e2);
+                    float branch = step(0.55, ValueNoise3(p * 1.3 + 5.0));
                     float core = max((1.0 - smoothstep(width - aa1, width + aa1, e1)) * reveal1,
-                                     (1.0 - smoothstep(width * 0.55 - aa2, width * 0.55 + aa2, e2)) * reveal2 * step(0.55, ValueNoise3(p * 1.3 + 5.0)));
+                                     (1.0 - smoothstep(width * 0.55 - aa2, width * 0.55 + aa2, e2)) * reveal2 * branch);
                     float rim = max((1.0 - smoothstep(0.0, width * 3.0, e1)) * reveal1,
-                                    (1.0 - smoothstep(0.0, width * 2.0, e2)) * reveal2 * 0.7 * step(0.55, ValueNoise3(p * 1.3 + 5.0)));
+                                    (1.0 - smoothstep(0.0, width * 2.0, e2)) * reveal2 * 0.7 * branch);
+                #endif
 
                     albedo = lerp(albedo, _CrackDarkColor.rgb, saturate(rim * 0.85 + core));
                     smoothness = lerp(smoothness, 0.05, rim);
@@ -226,6 +233,7 @@ Shader "Platforms/Breaking Platform"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma shader_feature LAVA_LITE_PREVIEW
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
@@ -266,6 +274,7 @@ Shader "Platforms/Breaking Platform"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma shader_feature LAVA_LITE_PREVIEW
 
             float4 vert(Attributes input) : SV_POSITION
             {
@@ -291,6 +300,7 @@ Shader "Platforms/Breaking Platform"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma shader_feature LAVA_LITE_PREVIEW
 
             struct Varyings
             {

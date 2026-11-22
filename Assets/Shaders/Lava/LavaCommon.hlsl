@@ -1,6 +1,8 @@
 #ifndef LAVA_COMMON_INCLUDED
 #define LAVA_COMMON_INCLUDED
 
+#include "LavaQuality.hlsl"
+
 // Shared lava pattern used by the floor and the chasing wave.
 // Everything is driven by continuous coordinates (world or object space), never mesh UV tiling,
 // so pooled floor chunks placed next to each other line up seamlessly.
@@ -88,6 +90,41 @@ float3 LavaVoronoi(float2 p, float time)
     return float3(f1, f2 - f1, id);
 }
 
+float3 LavaVoronoiLite(float2 p)
+{
+    float2 n = floor(p);
+    float2 f = frac(p);
+    float f1 = 8.0;
+    float f2 = 8.0;
+    float2 nearest = n;
+
+    [unroll]
+    for (int j = -1; j <= 1; j++)
+    {
+        [unroll]
+        for (int i = -1; i <= 1; i++)
+        {
+            float2 g = float2(i, j);
+            float2 r = g + 0.12 + 0.76 * LavaHash22(n + g) - f;
+            float d = dot(r, r);
+            if (d < f1)
+            {
+                f2 = f1;
+                f1 = d;
+                nearest = n + g;
+            }
+            else if (d < f2)
+            {
+                f2 = d;
+            }
+        }
+    }
+
+    f1 = sqrt(f1);
+    f2 = sqrt(f2);
+    return float3(f1, f2 - f1, LavaHash12(nearest + 7.7));
+}
+
 struct LavaSurface
 {
     float temperature; // 0 = cold crust, 1 = white hot
@@ -101,6 +138,38 @@ LavaSurface SampleLava(float2 p, float time, float heatBias, float crustAmount, 
 {
     LavaSurface s;
 
+#if defined(LAVA_LITE)
+    float2 warp;
+    warp.x = LavaNoise(p * 0.18 + float2(0.0, time * 0.06));
+    warp.y = LavaNoise(p * 0.18 + float2(5.2 - time * 0.05, 1.3));
+    float2 pw = p + (warp - 0.5) * 2.0 * warpStrength;
+
+    float heat = LavaFbm(pw * 0.22 + float2(time * 0.02, -time * 0.015), 2);
+    heat = saturate((heat - 0.5) * 2.6 + 0.5 + heatBias);
+
+    float detail = LavaNoise(pw * 1.7 + time * 0.05);
+
+    float2 cellP = pw * cellScale + (float2(detail, warp.x) - 0.5) * 0.9;
+    float3 vor = LavaVoronoiLite(cellP);
+    float crack = 1.0 - smoothstep(0.0, crackWidth, vor.y);
+    float crust = 1.0 - smoothstep(crustAmount - 0.08, crustAmount + 0.08, heat);
+
+    float nearMolten = saturate(heat / max(crustAmount, 1e-3));
+    nearMolten *= nearMolten * nearMolten;
+    float crackHeat = crack * lerp(0.36, 0.6, saturate(nearMolten + vor.z * 0.25));
+    float tCrust = max(crackHeat, 0.02 + 0.05 * detail + 0.16 * nearMolten * (1.0 - crust * 0.8));
+
+    float tMolten = 0.48 + 0.34 * saturate((heat - crustAmount) / max(1.0 - crustAmount, 1e-3)) + (detail - 0.5) * 0.4;
+    float veins = 1.0 - abs(warp.y * 2.0 - 1.0);
+    veins *= veins;
+    veins *= veins;
+    tMolten -= veins * veins * 0.22;
+
+    s.temperature = saturate(lerp(tMolten, tCrust, crust));
+    s.crust = crust * (1.0 - crack);
+    s.height = crust * smoothstep(0.0, crackWidth * 2.0, vor.y) * (0.6 + 0.4 * detail);
+    return s;
+#else
     // Slow domain warp gives the churning, flowing look
     float2 warp;
     warp.x = LavaFbm(p * 0.18 + float2(0.0, time * 0.06), 3);
@@ -140,6 +209,7 @@ LavaSurface SampleLava(float2 p, float time, float heatBias, float crustAmount, 
     s.crust = crust * (1.0 - crack);
     s.height = crust * smoothstep(0.0, crackWidth * 2.0, vor.y) * (0.6 + 0.4 * detail) - bubble * bubbleAmount * 0.3 * (1.0 - crust);
     return s;
+#endif
 }
 
 float3 LavaRamp(float t, float3 cDeep, float3 cMid, float3 cHot, float3 cCore)

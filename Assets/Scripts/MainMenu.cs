@@ -10,6 +10,11 @@ public class MainMenu : MonoBehaviour
     [SerializeField] private GameObject creditsMenuObject;
     [SerializeField] private GameObject optionsMenuObject;
 
+    private void Awake()
+    {
+        Application.targetFrameRate = 60;
+    }
+
     public void Play()
     {
         SceneManager.LoadScene(scneneToLoad);

@@ -21,6 +21,8 @@ public class WordGenerator : MonoBehaviour
     private Dictionary<GameObject, int> activePlatforms = new Dictionary<GameObject, int>();
 
     private List<GameObject> activeLavaPlanes = new List<GameObject>();
+    private List<GameObject> platformsToRemove = new List<GameObject>();
+    private List<GameObject> lavaPlanesToRemove = new List<GameObject>();
 
     private Dictionary<GameObject, float> originalPlatformYScales = new Dictionary<GameObject, float>();
     private Dictionary<GameObject, float> originalMovingPlatformMaxHeights = new Dictionary<GameObject, float>();
@@ -199,7 +201,7 @@ public class WordGenerator : MonoBehaviour
 
     private void RemovePlatform()
     {
-        List<GameObject> platformsToRemove = new List<GameObject>();
+        platformsToRemove.Clear();
 
         foreach (var currentPlatform in activePlatforms)
         {
@@ -233,7 +235,7 @@ public class WordGenerator : MonoBehaviour
 
     private void RemoveLavaChunk()
     {
-        List<GameObject> lavaPlanesToRemove = new List<GameObject>();
+        lavaPlanesToRemove.Clear();
 
         foreach (GameObject currentLavaPlane in activeLavaPlanes)
         {

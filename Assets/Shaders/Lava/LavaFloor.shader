@@ -51,31 +51,35 @@ Shader "Lava/Lava Floor"
             half4 _ColorMid;
             half4 _ColorHot;
             half4 _ColorCore;
-            half _EmissionIntensity;
+            float _EmissionIntensity;
             half4 _CrustColor;
-            half _CrustSmoothness;
-            half _MoltenSmoothness;
-            half _CrustAmount;
-            half _CrackWidth;
-            half _BumpHeight;
+            float _CrustSmoothness;
+            float _MoltenSmoothness;
+            float _CrustAmount;
+            float _CrackWidth;
+            float _BumpHeight;
             float _PatternScale;
             float _CellScale;
-            half _WarpStrength;
-            half _BubbleAmount;
-            half _FlowSpeed;
+            float _WarpStrength;
+            float _BubbleAmount;
+            float _FlowSpeed;
             float4 _FlowDirection;
-            half _WaveHeight;
-            half _WaveScale;
-            half _WaveSpeed;
-            half _ShadowOnEmission;
+            float _WaveHeight;
+            float _WaveScale;
+            float _WaveSpeed;
+            float _ShadowOnEmission;
         CBUFFER_END
 
         float LavaSwell(float2 xz, float time)
         {
             float2 p = xz * _WaveScale;
             float h = LavaNoise(p + float2(time * 0.15, time * 0.1)) - 0.5;
+        #if defined(LAVA_LITE)
+            h += sin(xz.x * 0.35 + time * 0.8 + sin(xz.y * 0.21 + time * 0.5)) * 0.18;
+        #else
             h += (LavaNoise(p * 2.6 - float2(time * 0.22, -time * 0.13)) - 0.5) * 0.5;
             h += sin(xz.x * 0.35 + time * 0.8 + sin(xz.y * 0.21 + time * 0.5)) * 0.12;
+        #endif
             return h;
         }
 
@@ -120,6 +124,7 @@ Shader "Lava/Lava Floor"
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
             #pragma multi_compile_instancing
+            #pragma shader_feature LAVA_LITE_PREVIEW
 
             #include "LavaLighting.hlsl"
 
@@ -187,6 +192,7 @@ Shader "Lava/Lava Floor"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma shader_feature LAVA_LITE_PREVIEW
 
             struct Varyings
             {
@@ -223,6 +229,7 @@ Shader "Lava/Lava Floor"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma shader_feature LAVA_LITE_PREVIEW
 
             struct Varyings
             {

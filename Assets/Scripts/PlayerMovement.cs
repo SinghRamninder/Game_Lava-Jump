@@ -1,11 +1,18 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
+using UnityEngine.UI;
 
 public class PlayerMovement : MonoBehaviour
 {
     [Header("Input")]
     [SerializeField] private InputAction chargeJumpAction = CreateButton("ChargeJump", "<Keyboard>/space", "<Mouse>/leftButton");
     [SerializeField] private InputAction cancelJumpAction = CreateButton("CancelJump", "<Keyboard>/e", "<Mouse>/rightButton");
+
+    [Header("Touch")]
+    [SerializeField] private float swipeUpDistance = 0.08f;
 
     [Header("Jump")]
     [SerializeField] private float maxJumpPower = 25f;
@@ -28,13 +35,21 @@ public class PlayerMovement : MonoBehaviour
     private bool isChargingJump = false;
     private bool isAirborne = false;
     private bool waitForChargeRelease = false;
+    private bool touchHeld = false;
+    private bool touchPressed = false;
+    private bool touchReleased = false;
+    private Vector2 touchPosition;
+    private Vector2 touchStartPosition;
+    private List<RaycastResult> uiRaycastResults = new List<RaycastResult>();
 
     public bool IsChargingJump => isChargingJump;
     public bool UsingMouse { get; private set; }
+    public bool UsingTouch { get; private set; }
     public bool IsAirborne => isAirborne;
     public float ChargeAmount => Mathf.InverseLerp(minJumpPower, maxJumpPower, jumpPower);
     public event System.Action Jumped;
     public event System.Action Landed;
+    public event System.Action<Vector2> TouchChargeStarted;
 
     private void Awake()
     {
@@ -58,6 +73,9 @@ public class PlayerMovement : MonoBehaviour
     {
         chargeJumpAction.Disable();
         cancelJumpAction.Disable();
+        touchHeld = false;
+        waitForChargeRelease = true;
+        CancelCharge();
     }
 
     private static InputAction CreateButton(string name, params string[] bindings)
@@ -73,18 +91,25 @@ public class PlayerMovement : MonoBehaviour
     private void Update()
     {
         TrackInputDevice();
+        ReadTouch();
 
-        bool chargeHeld = chargeJumpAction.IsPressed();
+        bool chargeHeld = chargeJumpAction.IsPressed() || touchHeld;
         if (!chargeHeld)
         {
             waitForChargeRelease = false;
         }
 
-        bool wantsToCharge = chargeJumpAction.WasPressedThisFrame() || (chargeHeld && !waitForChargeRelease);
+        bool wantsToCharge = chargeJumpAction.WasPressedThisFrame() || touchPressed || (chargeHeld && !waitForChargeRelease);
         if (!isAirborne && !isChargingJump && wantsToCharge)
         {
             isChargingJump = true;
             lineRenderer.enabled = true;
+
+            if (touchHeld)
+            {
+                touchStartPosition = touchPosition;
+                TouchChargeStarted?.Invoke(touchStartPosition);
+            }
         }
 
         if (isChargingJump && chargeHeld)
@@ -94,18 +119,33 @@ public class PlayerMovement : MonoBehaviour
             DrawTrajectory();
         }
 
-        if (isChargingJump && chargeJumpAction.WasReleasedThisFrame())
+        bool chargeReleased = (chargeJumpAction.WasReleasedThisFrame() || touchReleased) && !chargeHeld;
+        if (isChargingJump && chargeReleased)
         {
             Jump();
             landingAreaObject.SetActive(false);
         }
 
-        if (isChargingJump && cancelJumpAction.WasPressedThisFrame())
+        bool swipedUp = touchHeld && touchPosition.y - touchStartPosition.y > swipeUpDistance * Screen.height;
+        if (isChargingJump && (cancelJumpAction.WasPressedThisFrame() || swipedUp))
         {
             waitForChargeRelease = true;
-            isChargingJump = false;
+            CancelCharge();
+        }
+    }
+
+    private void CancelCharge()
+    {
+        isChargingJump = false;
+        jumpPower = minJumpPower;
+
+        if (lineRenderer != null)
+        {
             lineRenderer.enabled = false;
-            jumpPower = minJumpPower;
+        }
+
+        if (landingAreaObject != null)
+        {
             landingAreaObject.SetActive(false);
         }
     }
@@ -116,13 +156,73 @@ public class PlayerMovement : MonoBehaviour
         if (keyboard != null && keyboard.anyKey.wasPressedThisFrame)
         {
             UsingMouse = false;
+            UsingTouch = false;
         }
 
         Mouse mouse = Mouse.current;
         if (mouse != null && (mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame || mouse.middleButton.wasPressedThisFrame))
         {
             UsingMouse = true;
+            UsingTouch = false;
         }
+
+        Touchscreen touchscreen = Touchscreen.current;
+        if (touchscreen != null && touchscreen.primaryTouch.press.wasPressedThisFrame)
+        {
+            UsingMouse = false;
+            UsingTouch = true;
+        }
+    }
+
+    private void ReadTouch()
+    {
+        touchPressed = false;
+        touchReleased = false;
+
+        Touchscreen touchscreen = Touchscreen.current;
+        if (touchscreen == null)
+        {
+            touchHeld = false;
+            return;
+        }
+
+        TouchControl touch = touchscreen.primaryTouch;
+        touchPosition = touch.position.ReadValue();
+
+        if (touch.press.wasPressedThisFrame && !IsOverButton(touchPosition))
+        {
+            touchHeld = true;
+            touchPressed = true;
+            touchStartPosition = touchPosition;
+        }
+
+        if (touchHeld && !touch.press.isPressed)
+        {
+            touchHeld = false;
+            touchReleased = true;
+        }
+    }
+
+    private bool IsOverButton(Vector2 screenPosition)
+    {
+        if (EventSystem.current == null)
+        {
+            return false;
+        }
+
+        PointerEventData pointerData = new PointerEventData(EventSystem.current);
+        pointerData.position = screenPosition;
+        uiRaycastResults.Clear();
+        EventSystem.current.RaycastAll(pointerData, uiRaycastResults);
+
+        foreach (RaycastResult result in uiRaycastResults)
+        {
+            if (result.gameObject.GetComponentInParent<Selectable>() != null)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void FixedUpdate()

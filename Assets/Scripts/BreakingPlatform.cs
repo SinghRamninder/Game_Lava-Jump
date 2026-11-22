@@ -50,7 +50,8 @@ public class BreakingPlatform : MonoBehaviour
     private State state;
     private float timer;
     private Collider platformCollider;
-    private Renderer[] renderers;
+    private Renderer[] intactRenderers;
+    private Renderer[] chunkRenderers;
     private MaterialPropertyBlock block;
     private Vector3 impactPoint;
     private Vector3 visualStartPosition;
@@ -66,7 +67,8 @@ public class BreakingPlatform : MonoBehaviour
     private void Awake()
     {
         platformCollider = GetComponent<Collider>();
-        renderers = visual.GetComponentsInChildren<Renderer>(true);
+        intactRenderers = intact.GetComponentsInChildren<MeshRenderer>(true);
+        chunkRenderers = fractured.GetComponentsInChildren<MeshRenderer>(true);
         block = new MaterialPropertyBlock();
         visualStartPosition = visual.localPosition;
         visualStartRotation = visual.localRotation;
@@ -110,7 +112,8 @@ public class BreakingPlatform : MonoBehaviour
         }
 
         impactPoint = new Vector3(0f, 1f, 0f);
-        SetCrackProgress(0f);
+        SetCrackProgress(intactRenderers, 0f);
+        SetCrackProgress(chunkRenderers, 0f);
         SetCrumbleRate(0f);
         crumbleParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         breakParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -158,7 +161,7 @@ public class BreakingPlatform : MonoBehaviour
         if (state == State.Cracking || state == State.Crumbling)
         {
             float progress = Mathf.Clamp01(timer / crackDuration);
-            SetCrackProgress(progress);
+            SetCrackProgress(state == State.Crumbling ? chunkRenderers : intactRenderers, progress);
             SetCrumbleRate(maxCrumbleRate * progress * progress);
 
             float shake = state == State.Crumbling ? 1.25f : Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.2f, 1f, progress));
@@ -214,6 +217,7 @@ public class BreakingPlatform : MonoBehaviour
     private void StartCrumble()
     {
         state = State.Crumbling;
+        SetCrackProgress(chunkRenderers, 1f);
         intact.SetActive(false);
         fractured.SetActive(true);
         crumbleParticles.Emit(12);
@@ -261,13 +265,12 @@ public class BreakingPlatform : MonoBehaviour
         visual.localRotation = visualStartRotation * Quaternion.Euler(r * maxShakeAngle * strength, 0f, -x * maxShakeAngle * strength);
     }
 
-    private void SetCrackProgress(float progress)
+    private void SetCrackProgress(Renderer[] targets, float progress)
     {
-        foreach (Renderer r in renderers)
+        block.SetFloat(ProgressId, progress);
+        block.SetVector(ImpactId, impactPoint);
+        foreach (Renderer r in targets)
         {
-            r.GetPropertyBlock(block);
-            block.SetFloat(ProgressId, progress);
-            block.SetVector(ImpactId, impactPoint);
             r.SetPropertyBlock(block);
         }
     }

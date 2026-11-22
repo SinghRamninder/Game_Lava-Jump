@@ -22,6 +22,20 @@ public class GameUI : MonoBehaviour
     [SerializeField] private TMP_Text distanceText;
     [SerializeField] private TMP_Text bestText;
 
+    [Header("Mobile HUD")]
+    [SerializeField] private TMP_Text mobileDistanceText;
+    [SerializeField] private TMP_Text mobileBestText;
+    [SerializeField] private GameObject mobileBestLabel;
+
+    [Header("Swipe Up Hint")]
+    [SerializeField] private RectTransform swipeHint;
+    [SerializeField] private CanvasGroup swipeHintGroup;
+    [SerializeField] private RectTransform swipeArrow;
+    [SerializeField] private CanvasGroup swipeArrowGroup;
+    [SerializeField] private int swipeHintShowCount = 3;
+    [SerializeField] private float swipeArrowTravel = 110f;
+    [SerializeField] private float swipeArrowCycle = 0.9f;
+
     [Header("Cancel Jump Hint")]
     [SerializeField] private PlayerMovement playerMovement;
     [SerializeField] private CanvasGroup cancelHint;
@@ -55,12 +69,19 @@ public class GameUI : MonoBehaviour
     private RectTransform distanceRect;
     private float popTimer;
     private bool? hintShowsMouse;
+    private bool isMobile;
+    private bool swipeHintVisible;
+    private float swipeHintTimer;
+    private float swipeArrowStartY;
+
+    private static int swipeHintsShown;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStatics()
     {
         SessionBest = 0;
         Instance = null;
+        swipeHintsShown = 0;
     }
 
     // Call this when the player dies
@@ -81,10 +102,19 @@ public class GameUI : MonoBehaviour
     private void Awake()
     {
         Instance = this;
+        isMobile = UnityEngine.Device.Application.isMobilePlatform;
+        if (isMobile)
+        {
+            distanceText = mobileDistanceText;
+            bestText = mobileBestText;
+        }
+
         distanceRect = distanceText.rectTransform;
         HideInstant(pauseMenu);
         HideInstant(deathScreen);
         cancelHint.alpha = 0f;
+        swipeHintGroup.alpha = 0f;
+        swipeArrowStartY = swipeArrow.anchoredPosition.y;
         Time.timeScale = 1f;
     }
 
@@ -93,6 +123,15 @@ public class GameUI : MonoBehaviour
         bestBeforeRun = SessionBest;
         distance = -1;
         UpdateHud(force: true);
+
+        if (isMobile)
+        {
+            bool hasBest = bestBeforeRun > 0;
+            mobileBestLabel.SetActive(hasBest);
+            mobileBestText.gameObject.SetActive(hasBest);
+        }
+
+        playerMovement.TouchChargeStarted += ShowSwipeHint;
     }
 
     private void OnDestroy()
@@ -100,6 +139,11 @@ public class GameUI : MonoBehaviour
         if (Instance == this)
         {
             Instance = null;
+        }
+
+        if (playerMovement != null)
+        {
+            playerMovement.TouchChargeStarted -= ShowSwipeHint;
         }
     }
 
@@ -118,6 +162,7 @@ public class GameUI : MonoBehaviour
         }
 
         UpdateCancelHint();
+        UpdateSwipeHint();
 
         // Little pop on the distance counter whenever it goes up
         if (popTimer > 0f)
@@ -151,7 +196,7 @@ public class GameUI : MonoBehaviour
     // Shown while charging; says E or RIGHT CLICK depending on the device the player used last
     private void UpdateCancelHint()
     {
-        bool show = playerMovement.IsChargingJump && !isPaused && !isDead;
+        bool show = playerMovement.IsChargingJump && !playerMovement.UsingTouch && !isPaused && !isDead;
         cancelHint.alpha = Mathf.MoveTowards(cancelHint.alpha, show ? 1f : 0f, hintFadeSpeed * Time.unscaledDeltaTime);
 
         bool mouse = playerMovement.UsingMouse;
@@ -160,6 +205,48 @@ public class GameUI : MonoBehaviour
             hintShowsMouse = mouse;
             cancelKeyText.text = mouse ? mouseCancelKey : keyboardCancelKey;
         }
+    }
+
+    private void ShowSwipeHint(Vector2 screenPosition)
+    {
+        if (swipeHintsShown >= swipeHintShowCount)
+        {
+            return;
+        }
+
+        swipeHintsShown++;
+        swipeHintVisible = true;
+        swipeHintTimer = 0f;
+
+        RectTransform area = (RectTransform)swipeHint.parent;
+        RectTransformUtility.ScreenPointToLocalPointInRectangle(area, screenPosition, null, out Vector2 localPoint);
+
+        Rect bounds = area.rect;
+        Vector2 size = swipeHint.rect.size;
+        Vector2 pivot = swipeHint.pivot;
+        localPoint.x = Mathf.Clamp(localPoint.x, bounds.xMin + size.x * pivot.x, bounds.xMax - size.x * (1f - pivot.x));
+        localPoint.y = Mathf.Clamp(localPoint.y, bounds.yMin + size.y * pivot.y, bounds.yMax - size.y * (1f - pivot.y));
+        swipeHint.localPosition = localPoint;
+    }
+
+    private void UpdateSwipeHint()
+    {
+        if (!playerMovement.IsChargingJump || isPaused || isDead)
+        {
+            swipeHintVisible = false;
+        }
+
+        swipeHintGroup.alpha = Mathf.MoveTowards(swipeHintGroup.alpha, swipeHintVisible ? 1f : 0f, hintFadeSpeed * Time.unscaledDeltaTime);
+        if (swipeHintGroup.alpha <= 0f)
+        {
+            return;
+        }
+
+        swipeHintTimer += Time.unscaledDeltaTime;
+        float cycle = Mathf.Repeat(swipeHintTimer, swipeArrowCycle) / swipeArrowCycle;
+        float eased = 1f - Mathf.Pow(1f - cycle, 2f);
+        swipeArrow.anchoredPosition = new Vector2(swipeArrow.anchoredPosition.x, swipeArrowStartY + swipeArrowTravel * eased);
+        swipeArrowGroup.alpha = Mathf.Sin(cycle * Mathf.PI);
     }
 
     // ---------- Pause ----------
